@@ -456,16 +456,25 @@ class RuntimeLauncher:
             return self.model
         return [self.model]
 
+    @staticmethod
+    def _get_timing_modules(model_chunk):
+        unwrapped = unwrap_model(model_chunk)
+        decoder = getattr(unwrapped, "decoder", None)
+        layers = [] if decoder is None else list(getattr(decoder, "layers", []))
+        if layers:
+            return layers
+        return [decoder if decoder is not None else unwrapped]
+
     def _register_stage_timers(self) -> list[_ModuleCudaTimer]:
         timers: list[_ModuleCudaTimer] = []
         for model_chunk in self._iter_model_chunks():
-            timer = _ModuleCudaTimer()
-            module = unwrap_model(model_chunk)
-            module.register_forward_pre_hook(timer.forward_pre_hook)
-            module.register_forward_hook(timer.forward_hook)
-            module.register_full_backward_pre_hook(timer.backward_pre_hook)
-            module.register_full_backward_hook(timer.backward_hook)
-            timers.append(timer)
+            for module in self._get_timing_modules(model_chunk):
+                timer = _ModuleCudaTimer()
+                module.register_forward_pre_hook(timer.forward_pre_hook)
+                module.register_forward_hook(timer.forward_hook)
+                module.register_full_backward_pre_hook(timer.backward_pre_hook)
+                module.register_full_backward_hook(timer.backward_hook)
+                timers.append(timer)
         return timers
 
     def _reset_stage_timers(self):
@@ -478,10 +487,11 @@ class RuntimeLauncher:
         forward_total_time_s = 0.0
         backward_total_time_s = 0.0
         runtime_layer_count = 0
-        for timer, model_chunk in zip(self._stage_timers, self._iter_model_chunks()):
+        for timer in self._stage_timers:
             chunk_forward_time_s, chunk_backward_time_s = timer.summary()
             forward_total_time_s += chunk_forward_time_s
             backward_total_time_s += chunk_backward_time_s
+        for model_chunk in self._iter_model_chunks():
             runtime_layer_count += len(
                 list(
                     getattr(
@@ -617,12 +627,14 @@ class RuntimeLauncher:
                 total_param_bytes += param_bytes
                 if param_id in decoder_param_ids:
                     decoder_param_bytes += param_bytes
+        _, total_device_bytes = torch.cuda.mem_get_info(torch.cuda.current_device())
 
         return StageParamStats(
             pp_rank=mpu.get_pipeline_model_parallel_rank(),
             runtime_layer_count=runtime_layer_count,
             runtime_total_param_bytes=total_param_bytes,
             runtime_decoder_param_bytes=decoder_param_bytes,
+            total_device_bytes=int(total_device_bytes),
         )
 
     def _gather_stage_param_stats(self) -> list[StageParamStats]:
@@ -633,12 +645,27 @@ class RuntimeLauncher:
         stage_stats_by_pp_rank: dict[int, StageParamStats] = {}
         for stage_stats in gathered_stats:
             existing = stage_stats_by_pp_rank.get(stage_stats.pp_rank)
-            if (
-                existing is None
-                or stage_stats.runtime_total_param_bytes
-                > existing.runtime_total_param_bytes
-            ):
+            if existing is None:
                 stage_stats_by_pp_rank[stage_stats.pp_rank] = stage_stats
+                continue
+
+            stage_stats_by_pp_rank[stage_stats.pp_rank] = StageParamStats(
+                pp_rank=stage_stats.pp_rank,
+                runtime_layer_count=max(
+                    existing.runtime_layer_count, stage_stats.runtime_layer_count
+                ),
+                runtime_total_param_bytes=max(
+                    existing.runtime_total_param_bytes,
+                    stage_stats.runtime_total_param_bytes,
+                ),
+                runtime_decoder_param_bytes=max(
+                    existing.runtime_decoder_param_bytes,
+                    stage_stats.runtime_decoder_param_bytes,
+                ),
+                total_device_bytes=min(
+                    existing.total_device_bytes, stage_stats.total_device_bytes
+                ),
+            )
 
         pp_size = max(1, mpu.get_pipeline_model_parallel_world_size())
         missing_pp_ranks = [
@@ -818,15 +845,10 @@ class RuntimeLauncher:
     def _collect_batch_seqlens(
         self, test_case: InputTestCase, num_microbatches: int
     ) -> list[int]:
-        micro_batches = self.datasets.data[test_case][:num_microbatches]
-        batch_seqlens: list[int] = []
-        for micro_batch in micro_batches:
-            attention_mask = micro_batch["attention_mask"]
-            if attention_mask.is_floating_point():
-                attention_mask = attention_mask > 0
-            seqlens = attention_mask.to(torch.int64).sum(dim=1).tolist()
-            batch_seqlens.extend(seqlens)
-        return batch_seqlens
+        total_sequences = max(0, int(num_microbatches)) * max(
+            0, int(test_case.micro_batch_size)
+        )
+        return [int(test_case.seqlen)] * total_sequences
 
     def _compute_perf_metrics(
         self,

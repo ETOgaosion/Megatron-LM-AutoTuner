@@ -430,6 +430,17 @@ def build_run_spec(
         * parallel_info["etp_size"]
         * parallel_info["pp_size"]
     )
+    nproc_per_node = distributed_info.get("nproc_per_node") or gpus_per_node
+    if nproc_per_node < gpus_per_node:
+        raise ValueError(
+            "nproc_per_node must be >= tp*cp*ep*etp*pp, got "
+            f"nproc_per_node={nproc_per_node} required_min={gpus_per_node}"
+        )
+    if nproc_per_node % gpus_per_node != 0:
+        raise ValueError(
+            "nproc_per_node must be divisible by tp*cp*ep*etp*pp, got "
+            f"nproc_per_node={nproc_per_node} divisor={gpus_per_node}"
+        )
 
     return {
         "model_name": model_name,
@@ -438,6 +449,7 @@ def build_run_spec(
         "test_cases_path": test_cases_path,
         "output_dir": output_dir,
         "gpus_per_node": gpus_per_node,
+        "nproc_per_node": nproc_per_node,
         "case": case_info,
         "parallel": parallel_info,
         "runtime": runtime_info,
@@ -457,7 +469,7 @@ def build_command(spec: dict[str, Any]) -> list[str]:
         "-m",
         "torch.distributed.run",
         "--nproc_per_node",
-        str(spec["gpus_per_node"]),
+        str(spec["nproc_per_node"]),
         "--nnodes",
         str(dist["num_nodes"]),
         "--node_rank",
@@ -466,8 +478,6 @@ def build_command(spec: dict[str, Any]) -> list[str]:
         str(dist["master_addr"]),
         "--master_port",
         str(dist["master_port"]),
-        "--nproc_per_node",
-        str(dist["nproc_per_node"]),
         "-m",
         "AutoTuner.runtime.baseline.main",
         "--model-name",

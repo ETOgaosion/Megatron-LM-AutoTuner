@@ -4,8 +4,8 @@ import os
 import torch
 
 _KNOWN_DEVICE_PROMISED_TFLOPS = {
-    "NVIDIA GeForce RTX 5090": 104.8,
-    "RTX 5090": 104.8,
+    "NVIDIA GeForce RTX 5090": 209.5,
+    "RTX 5090": 209.5,
 }
 
 
@@ -73,3 +73,23 @@ def calculate_per_gpu_mfu(
     if parallel_world <= 0:
         return 0.0
     return calculate_mfu(float(total_achieved_tflops) / float(parallel_world), promised_tflops)
+
+
+def resolve_batch_seqlens_for_flops(
+    attention_mask: torch.Tensor,
+    *,
+    shape: str,
+    nominal_seqlen: int,
+) -> list[int]:
+    if attention_mask.ndim != 2:
+        raise ValueError(
+            f"attention_mask must be 2D [batch, seqlen], got shape={tuple(attention_mask.shape)}"
+        )
+
+    batch_size = int(attention_mask.shape[0])
+    if shape == "bshd":
+        return [int(nominal_seqlen)] * batch_size
+
+    if attention_mask.is_floating_point():
+        attention_mask = attention_mask > 0
+    return attention_mask.to(torch.int64).sum(dim=1).tolist()
