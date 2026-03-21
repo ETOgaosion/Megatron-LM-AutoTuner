@@ -21,6 +21,11 @@ from AutoTuner.runtime.baseline.simulator import (
     build_pp_stage_layer_counts,
     simulate_full_iteration,
 )
+from AutoTuner.runtime.baseline.perf_metrics import (
+    calculate_mfu,
+    calculate_per_gpu_mfu,
+    normalize_promised_tflops,
+)
 from AutoTuner.testbench.ops.gpt_model import GPTModelForTest
 from AutoTuner.utils.config import (
     get_hf_model_config,
@@ -222,6 +227,8 @@ class RuntimeLauncher:
         self._microbatch_counter = 0
         self._tp_overlap_tokens = None
         self._tp_overlap_disabled_logged = False
+        self._promised_tflops_fallback_logged = False
+        self._promised_tflops_unresolved_logged = False
         self.test_cases = test_cases
         self.tp_comm_overlap_cfg = tp_comm_overlap_cfg
         self.wrap_with_ddp = wrap_with_ddp
@@ -822,7 +829,13 @@ class RuntimeLauncher:
         return batch_seqlens
 
     def _compute_perf_metrics(
-        self, batch_seqlens: list[int], delta_time: float, world_size: int
+        self,
+        batch_seqlens: list[int],
+        delta_time: float,
+        world_size: int,
+        *,
+        estimated_flops_scale: float,
+        fallback_num_hidden_layers: int,
     ) -> dict:
         total_tokens = sum(batch_seqlens)
         total_sequences = len(batch_seqlens)
@@ -839,15 +852,39 @@ class RuntimeLauncher:
             batch_seqlens, delta_time
         )
         if estimated_flops == 0.0:
-            estimated_flops = self._estimate_generic_flops(batch_seqlens, delta_time)
+            estimated_flops = self._estimate_generic_flops(
+                batch_seqlens,
+                delta_time,
+                num_hidden_layers=fallback_num_hidden_layers,
+            )
         else:
-            estimated_flops *= self.flops_layer_scale
-        if promised_flops in (0, float("inf")):
-            promised_flops = 0.0
-        if promised_flops == 0:
-            mfu = 0.0
-        else:
-            mfu = estimated_flops / promised_flops / world_size
+            estimated_flops *= estimated_flops_scale
+        normalized_promised_flops = normalize_promised_tflops(promised_flops)
+        if normalized_promised_flops != promised_flops:
+            if normalized_promised_flops > 0 and not self._promised_tflops_fallback_logged:
+                self._log(
+                    "runtime baseline promised TFLOPS fallback engaged: "
+                    f"verl_reported={promised_flops} "
+                    f"fallback={normalized_promised_flops}"
+                )
+                self._promised_tflops_fallback_logged = True
+            elif (
+                normalized_promised_flops <= 0
+                and not self._promised_tflops_unresolved_logged
+            ):
+                self._log(
+                    "runtime baseline could not resolve promised TFLOPS from "
+                    f"verl_reported={promised_flops}; MFU will remain 0.0",
+                    level=logging.WARNING,
+                )
+                self._promised_tflops_unresolved_logged = True
+        dp_world_size = max(1, mpu.get_data_parallel_world_size())
+        model_parallel_world_size = max(1, world_size // dp_world_size)
+        mfu = calculate_per_gpu_mfu(
+            estimated_flops,
+            normalized_promised_flops,
+            model_parallel_world_size,
+        )
 
         return {
             "total_tokens": total_tokens,
@@ -858,17 +895,23 @@ class RuntimeLauncher:
             "throughput_sequences_s": throughput_seqs_s,
             "throughput_sequences_s_per_gpu": throughput_seqs_s_per_gpu,
             "mfu": mfu,
+            "estimated_tflops": estimated_flops,
+            "promised_tflops": normalized_promised_flops,
+            "model_parallel_world_size": model_parallel_world_size,
         }
 
     def _estimate_generic_flops(
-        self, batch_seqlens: list[int], delta_time: float
+        self,
+        batch_seqlens: list[int],
+        delta_time: float,
+        *,
+        num_hidden_layers: int,
     ) -> float:
         if delta_time <= 0:
             return float("inf")
         config = getattr(self.hf_config, "text_config", self.hf_config)
         hidden_size = config.hidden_size
         vocab_size = config.vocab_size
-        num_hidden_layers = self.runtime_total_layers
         num_attention_heads = config.num_attention_heads
         num_key_value_heads = getattr(
             config, "num_key_value_heads", num_attention_heads
@@ -1092,7 +1135,11 @@ class RuntimeLauncher:
                 self._log_progress(f"iter_{iteration}_stage_timing_gather_exit")
 
                 metrics = self._compute_perf_metrics(
-                    batch_seqlens, delta_time, world_size
+                    batch_seqlens,
+                    delta_time,
+                    world_size,
+                    estimated_flops_scale=self.flops_layer_scale,
+                    fallback_num_hidden_layers=self.runtime_total_layers,
                 )
                 simulation = simulate_full_iteration(
                     observed_iteration_time_s=delta_time,
@@ -1113,7 +1160,11 @@ class RuntimeLauncher:
                     latency_s=self.simulation_context["dp_allreduce_latency_s"],
                 )
                 simulated_perf_metrics = self._compute_perf_metrics(
-                    batch_seqlens, simulation["simulated_time_s"], world_size
+                    batch_seqlens,
+                    simulation["simulated_time_s"],
+                    world_size,
+                    estimated_flops_scale=1.0,
+                    fallback_num_hidden_layers=self.original_total_layers,
                 )
                 metrics["iteration"] = iteration
                 metrics["memory_by_rank"] = memory_by_rank

@@ -1,0 +1,30 @@
+{
+    "dense": {
+        "Qwen/Qwen3-0.6B": {
+            "aceso": {
+                "mfu": 0.39,
+                "throughput": 15222.459708825
+            },
+            "megatron": {
+                "mfu": 0.42,
+                "throughput": 16522.337172821416
+            },
+            "ours": {
+                "mfu": 0.65,
+                "throughput": 17200.0
+            }
+        }
+    },
+    "moe": {
+        "Qwen/Qwen1.5-MoE-A2.7B": {
+            "megatron": {
+                "mfu": 0.28,
+                "throughput": 8500.0
+            },
+            "ours": {
+                "mfu": 0.45,
+                "throughput": 12000.0
+            }
+        }
+    }
+}
