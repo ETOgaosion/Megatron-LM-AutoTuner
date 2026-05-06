@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# -*- coding: utf-8 -*-
 """Benchmark one-layer mocked MoE load balancing for EPLB and LPLB."""
 
 from __future__ import annotations
@@ -8,6 +9,7 @@ import importlib.util
 import json
 import math
 import statistics
+import sys
 import time
 import zlib
 from datetime import datetime
@@ -19,6 +21,7 @@ import torch
 
 SCRIPT_DIR = Path(__file__).resolve().parent
 REPO_ROOT = SCRIPT_DIR.parents[1]
+OURS_MODULE_PATH = SCRIPT_DIR / "simulate_ep_balance.py"
 EPLB_MODULE_PATH = REPO_ROOT / "EPLB" / "eplb.py"
 LPLB_EPLB_MODULE_PATH = REPO_ROOT / "LPLB" / "lplb" / "eplb.py"
 
@@ -56,13 +59,13 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--iterations",
         type=int,
-        default=200,
+        default=20,
         help="Measured iterations per method.",
     )
     parser.add_argument(
         "--warmup",
         type=int,
-        default=20,
+        default=3,
         help="Warmup iterations per method.",
     )
     parser.add_argument(
@@ -76,6 +79,18 @@ def parse_args() -> argparse.Namespace:
         type=int,
         default=8,
         help="Default GPU count used for rebalance_experts topology.",
+    )
+    parser.add_argument(
+        "--our-system-mode",
+        choices=("kk", "kk+refine"),
+        default="kk",
+        help="Our-system planner mode. Default is fast KK-only path.",
+    )
+    parser.add_argument(
+        "--our-refine-iters",
+        type=int,
+        default=200,
+        help="Swap-refine iterations when --our-system-mode=kk+refine.",
     )
     parser.add_argument(
         "--output-dir",
@@ -96,7 +111,12 @@ def _load_module(module_name: str, module_path: Path):
     if spec is None or spec.loader is None:
         raise RuntimeError(f"Failed to create import spec for {module_path}")
     module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
+    sys.modules[module_name] = module
+    try:
+        spec.loader.exec_module(module)
+    except Exception:
+        sys.modules.pop(module_name, None)
+        raise
     return module
 
 
@@ -172,8 +192,70 @@ def _stats(samples_ms: list[float]) -> dict[str, float]:
     }
 
 
+def _configure_matplotlib_cjk(plt) -> None:
+    from matplotlib import font_manager
+
+    font_family = "DejaVu Sans"
+    for font_path in (
+        "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
+        "/usr/share/fonts/opentype/noto/NotoSansCJK-Bold.ttc",
+        "/usr/share/fonts/truetype/droid/DroidSansFallbackFull.ttf",
+    ):
+        if Path(font_path).exists():
+            font_manager.fontManager.addfont(font_path)
+            font_family = font_manager.FontProperties(fname=font_path).get_name()
+            break
+    else:
+        for font_name in (
+            "Noto Sans CJK SC",
+            "Noto Sans CJK JP",
+            "WenQuanYi Zen Hei",
+            "SimHei",
+            "Microsoft YaHei",
+            "PingFang SC",
+            "Arial Unicode MS",
+        ):
+            try:
+                font_path = font_manager.findfont(
+                    font_name, fallback_to_default=False
+                )
+            except Exception:
+                continue
+            if Path(font_path).exists():
+                font_manager.fontManager.addfont(font_path)
+                font_family = font_manager.FontProperties(fname=font_path).get_name()
+                break
+
+    plt.rcParams.update(
+        {
+            "font.family": font_family,
+            "font.sans-serif": [font_family],
+            "axes.unicode_minus": False,
+        }
+    )
+
+
+def _run_our_system_one_layer(
+    our_module: Any,
+    values: list[int],
+    ep_size: int,
+    *,
+    mode: str,
+    refine_iters: int,
+) -> tuple[list[int], list[int]]:
+    return our_module.balance_one_layer(
+        values=values,
+        ep_size=ep_size,
+        cumulative_gpu_tokens=[0 for _ in range(ep_size)],
+        refine_partitions=(mode == "kk+refine"),
+        refine_max_iters=refine_iters,
+    )
+
+
 def _plot_results(results: dict[str, Any], output_dir: Path) -> None:
     import matplotlib.pyplot as plt
+
+    _configure_matplotlib_cjk(plt)
 
     models = list(results.keys())
     x = np.arange(len(models), dtype=np.float64)
@@ -188,23 +270,33 @@ def _plot_results(results: dict[str, Any], output_dir: Path) -> None:
     ours = [results[m]["our_system"]["mean_ms"] for m in models]
     eplb = [results[m]["eplb"]["mean_ms"] for m in models]
     lplb = [results[m]["lplb"]["mean_ms"] for m in models]
+    our_mode = results[models[0]]["our_system"].get("mode", "kk") if models else "kk"
+    our_label = "Our system（最大差分法，非关键路径）"
+    note_text = "注：Our system 为最大差分法快路径，调度在非关键路径。"
+    if our_mode == "kk+refine":
+        our_label = "Our system（最大差分+精修，非关键路径）"
+        note_text = "注：Our system 包含离线精修，调度在非关键路径，耗时仅供参考。"
 
     plt.figure(figsize=(max(9.5, len(models) * 2.2), 5.4))
     bars_ours = plt.bar(
-        x - width, ours, width=width, label="Our system", color="#59A14F"
+        x - width,
+        ours,
+        width=width,
+        label=our_label,
+        color="#59A14F",
+        hatch="//",
     )
     bars_eplb = plt.bar(x, eplb, width=width, label="EPLB", color="#E15759")
     bars_lplb = plt.bar(x + width, lplb, width=width, label="LPLB", color="#4C78A8")
 
-    max_val = max(max(eplb), max(lplb), 1e-6)
+    max_val = max(max(ours), max(eplb), max(lplb), 1e-6)
     text_offset = max(0.02, max_val * 0.01)
-    zero_marker_y = text_offset * 0.4
 
-    def annotate(bars, values, is_ours: bool = False):
+    def annotate(bars, values):
         for bar, v in zip(bars, values):
             x_center = bar.get_x() + bar.get_width() / 2.0
             x_text = x_center
-            y_text = v + text_offset if v > 0 else zero_marker_y
+            y_text = v + text_offset
             plt.text(
                 x_text,
                 y_text,
@@ -214,36 +306,31 @@ def _plot_results(results: dict[str, Any], output_dir: Path) -> None:
                 fontsize=anno_fontsize,
             )
 
-    annotate(bars_ours, ours, is_ours=True)
+    annotate(bars_ours, ours)
     annotate(bars_eplb, eplb)
     annotate(bars_lplb, lplb)
-
-    # Zero-height bars are hard to see; draw a visible marker at y=0 for our system.
-    plt.scatter(
-        x - width, np.zeros_like(x), marker="_", s=500, color="#2E7D32", zorder=4
-    )
-    for x_pos in x - width:
-        plt.annotate(
-            "Our system",
-            xy=(float(x_pos), zero_marker_y * 8.0),
-            xytext=(float(x_pos - width * 0.36), max_val * 0.18 + text_offset * 2.0),
-            ha="center",
-            va="bottom",
-            fontsize=anno_fontsize,
-            color="#2E7D32",
-            arrowprops={
-                "arrowstyle": "->",
-                "color": "#2E7D32",
-                "lw": 1.1,
-            },
-        )
 
     plt.xticks(x, models, rotation=12, ha="right", fontsize=x_tick_fontsize)
     plt.yticks(fontsize=y_tick_fontsize)
     plt.ylabel("Single-task latency (ms)", fontsize=axis_fontsize)
     plt.title(
-        "One-layer MoE load-balance latency: Our system vs EPLB vs LPLB",
+        "MoE负载均衡时间对比: 本系统 vs EPLB vs LPLB",
         fontsize=title_fontsize,
+    )
+    plt.text(
+        0.02,
+        0.98,
+        note_text,
+        transform=plt.gca().transAxes,
+        ha="left",
+        va="top",
+        fontsize=11,
+        color="#2E7D32",
+        bbox={
+            "boxstyle": "round,pad=0.25",
+            "facecolor": "#F4FBF2",
+            "edgecolor": "#B9DFB0",
+        },
     )
     plt.ylim(bottom=0.0, top=max_val * 1.18 + text_offset * 3)
     plt.legend(fontsize=legend_fontsize)
@@ -254,6 +341,7 @@ def _plot_results(results: dict[str, Any], output_dir: Path) -> None:
 
 def main() -> None:
     args = parse_args()
+    our_system = _load_module("simulate_ep_balance_one_layer_bench", OURS_MODULE_PATH)
     eplb = _load_module("deepseek_eplb_bench", EPLB_MODULE_PATH)
     lplb_eplb = _load_module("deepseek_lplb_eplb_bench", LPLB_EPLB_MODULE_PATH)
 
@@ -275,6 +363,21 @@ def main() -> None:
             redundant_ratio=args.redundant_ratio,
         )
         weight = _mock_one_layer_weight(model_name, num_experts)
+        values = [int(x) for x in weight[0].tolist()]
+
+        if num_experts % topo["num_gpus"] != 0:
+            raise ValueError(
+                f"Our system requires exact divisibility: {num_experts} experts vs EP={topo['num_gpus']}."
+            )
+
+        def run_our_system() -> None:
+            _run_our_system_one_layer(
+                our_module=our_system,
+                values=values,
+                ep_size=topo["num_gpus"],
+                mode=args.our_system_mode,
+                refine_iters=args.our_refine_iters,
+            )
 
         def run_eplb() -> None:
             eplb.rebalance_experts(
@@ -294,6 +397,9 @@ def main() -> None:
                 num_gpus=topo["num_gpus"],
             )
 
+        our_samples = _benchmark(
+            run_our_system, warmup=args.warmup, iterations=args.iterations
+        )
         eplb_samples = _benchmark(
             run_eplb, warmup=args.warmup, iterations=args.iterations
         )
@@ -304,14 +410,13 @@ def main() -> None:
             "num_experts": num_experts,
             "topology": topo,
             "our_system": {
-                "mean_ms": 0.0,
-                "median_ms": 0.0,
-                "p90_ms": 0.0,
-                "p95_ms": 0.0,
-                "min_ms": 0.0,
-                "max_ms": 0.0,
-                "stdev_ms": 0.0,
-                "samples": [],
+                **_stats(our_samples),
+                "samples": our_samples,
+                "is_non_critical_path": True,
+                "mode": args.our_system_mode,
+                "refine_iters": (
+                    args.our_refine_iters if args.our_system_mode == "kk+refine" else 0
+                ),
             },
             "eplb": {
                 **_stats(eplb_samples),
@@ -329,7 +434,7 @@ def main() -> None:
     )
 
     csv_lines = [
-        "model,num_experts,num_groups,num_gpus,num_replicas,our_mean_ms,eplb_mean_ms,lplb_mean_ms,eplb_p95_ms,lplb_p95_ms"
+        "model,num_experts,num_groups,num_gpus,num_replicas,our_mode,our_refine_iters,our_mean_ms,eplb_mean_ms,lplb_mean_ms,eplb_p95_ms,lplb_p95_ms"
     ]
     for model_name, item in results.items():
         topo = item["topology"]
@@ -341,6 +446,8 @@ def main() -> None:
                     str(topo["num_groups"]),
                     str(topo["num_gpus"]),
                     str(topo["num_replicas"]),
+                    str(item["our_system"].get("mode", "kk")),
+                    str(item["our_system"].get("refine_iters", 0)),
                     f"{item['our_system']['mean_ms']:.6f}",
                     f"{item['eplb']['mean_ms']:.6f}",
                     f"{item['lplb']['mean_ms']:.6f}",
@@ -359,8 +466,9 @@ def main() -> None:
     print(f"Saved benchmark outputs to: {output_dir}")
     for model_name, item in results.items():
         print(
-            "{name} | our={our:.3f} ms | eplb={eplb:.3f} ms (p95 {eplb_p95:.3f}) | lplb={lplb:.3f} ms (p95 {lplb_p95:.3f})".format(
+            "{name} | our[{our_mode}]={our:.3f} ms | eplb={eplb:.3f} ms (p95 {eplb_p95:.3f}) | lplb={lplb:.3f} ms (p95 {lplb_p95:.3f})".format(
                 name=model_name,
+                our_mode=item["our_system"].get("mode", "kk"),
                 our=item["our_system"]["mean_ms"],
                 eplb=item["eplb"]["mean_ms"],
                 eplb_p95=item["eplb"]["p95_ms"],

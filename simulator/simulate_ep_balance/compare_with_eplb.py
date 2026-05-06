@@ -452,8 +452,8 @@ def plot_token_balance(
     tick_fontsize = 15
     legend_fontsize = 14
 
-    plt.figure(figsize=(max(10, ep_size * 0.95), 6.2))
-    plt.plot(
+    fig, ax = plt.subplots(figsize=(0.8 * max(10, ep_size * 0.95), 4))
+    ax.plot(
         x_before,
         old_gpu,
         marker="s",
@@ -462,7 +462,7 @@ def plot_token_balance(
         color=COLOR_BEFORE,
         label="Baseline",
     )
-    plt.plot(
+    ax.plot(
         x_eplb,
         eplb_gpu,
         marker="o",
@@ -471,7 +471,7 @@ def plot_token_balance(
         color=COLOR_EPLB,
         label="EPLB",
     )
-    plt.plot(
+    ax.plot(
         x_ours,
         ours_gpu,
         marker="^",
@@ -481,22 +481,35 @@ def plot_token_balance(
         label="Ours",
     )
     avg_tokens = float(np.mean(old_gpu))
-    plt.axhline(
+    ax.axhline(
         avg_tokens, color="black", linestyle="--", linewidth=1.4, label="平均 Token"
     )
     y_values = old_gpu + eplb_gpu + ours_gpu + [avg_tokens]
     y_min = min(y_values)
     y_max = max(y_values)
     y_pad = (y_max - y_min) * 0.08 if y_max > y_min else max(abs(y_min) * 0.05, 1.0)
-    plt.ylim(bottom=y_min - y_pad)
-    plt.xlabel("GPU Rank", fontsize=axis_label_fontsize)
-    plt.ylabel("Token 数量（所有层求和）", fontsize=axis_label_fontsize)
-    plt.title(f"Token 均衡对比（EP={ep_size}）", fontsize=title_fontsize)
-    plt.xticks(x, [str(i) for i in range(ep_size)], fontsize=tick_fontsize)
-    plt.yticks(fontsize=tick_fontsize)
-    plt.legend(fontsize=legend_fontsize)
-    plt.tight_layout()
-    plt.savefig(output_dir / f"token_balance_compare_ep{ep_size}.png", dpi=220)
+    ax.set_ylim(bottom=y_min - y_pad)
+    ax.set_xlabel("GPU Rank", fontsize=axis_label_fontsize)
+    ax.set_ylabel("Token 数量（所有层求和）", fontsize=axis_label_fontsize)
+    ax.set_title(f"Token 均衡对比（EP={ep_size}）", fontsize=title_fontsize, pad=24)
+    ax.set_xticks(x, [str(i) for i in range(ep_size)], fontsize=tick_fontsize)
+    ax.tick_params(axis="y", labelsize=tick_fontsize)
+    handles, labels = ax.get_legend_handles_labels()
+    fig.legend(
+        handles,
+        labels,
+        loc="upper center",
+        bbox_to_anchor=(0.5, 1.03),
+        ncol=4,
+        fontsize=legend_fontsize,
+        frameon=False,
+    )
+    fig.tight_layout(rect=[0, 0, 1, 0.86])
+    plt.savefig(
+        output_dir / f"token_balance_compare_ep{ep_size}.png",
+        dpi=220,
+        bbox_inches="tight",
+    )
     plt.close()
 
 
@@ -527,10 +540,10 @@ def plot_memory_compare_all_eps(
     eps = sorted(results_by_ep.keys())
     x = np.arange(len(eps), dtype=np.float64) * 4.0
     width = 0.75
-    title_fontsize = 18
-    axis_label_fontsize = 15
-    tick_fontsize = 13
-    legend_fontsize = 12
+    title_fontsize = 24
+    axis_label_fontsize = 22
+    tick_fontsize = 20
+    legend_fontsize = 18
 
     before_w = [
         results_by_ep[ep]["memory"]["before"]["weight_gib_per_gpu"] for ep in eps
@@ -543,7 +556,7 @@ def plot_memory_compare_all_eps(
     ours_w = [results_by_ep[ep]["memory"]["ours"]["weight_gib_per_gpu"] for ep in eps]
     ours_a = [results_by_ep[ep]["memory"]["ours"]["max_activation_gib"] for ep in eps]
 
-    plt.figure(figsize=(max(12, len(eps) * 1.6), 5.4))
+    fig = plt.figure(figsize=(max(12, len(eps) * 1.6), 5.4))
 
     before_x = x - width
     eplb_x = x
@@ -586,10 +599,27 @@ def plot_memory_compare_all_eps(
     plt.yticks(fontsize=tick_fontsize)
     plt.xlabel("专家并行机器数量", fontsize=axis_label_fontsize)
     plt.ylabel("GPU 最大显存（GiB）", fontsize=axis_label_fontsize)
-    plt.title("不同专家并行机器数量下的 GPU 最大显存对比", fontsize=title_fontsize)
-    plt.legend(ncol=3, fontsize=legend_fontsize)
-    plt.tight_layout()
-    plt.savefig(output_dir / "memory_compare_all_ep_sizes.png", dpi=220)
+    plt.title(
+        "不同专家并行机器数量下的 GPU 最大显存对比",
+        fontsize=title_fontsize,
+        pad=36,
+    )
+    handles, labels = plt.gca().get_legend_handles_labels()
+    fig.legend(
+        handles,
+        labels,
+        loc="upper center",
+        bbox_to_anchor=(0.5, 1.06),
+        ncol=3,
+        fontsize=legend_fontsize,
+        frameon=False,
+    )
+    fig.tight_layout(rect=[0, 0, 1, 0.86])
+    plt.savefig(
+        output_dir / "memory_compare_all_ep_sizes.png",
+        dpi=220,
+        bbox_inches="tight",
+    )
     plt.close()
 
 
@@ -646,8 +676,8 @@ def plot_summary_curves(
     y_tick_start = int(math.floor(y_axis_min))
     y_tick_end = int(math.ceil(y_axis_max))
 
-    plt.figure(figsize=(max(10, len(eps) * 0.95), 6.2))
-    plt.plot(
+    fig, ax = plt.subplots(figsize=(0.8 * max(10, len(eps) * 0.95), 4))
+    ax.plot(
         x_before,
         old_var_log10,
         marker="s",
@@ -655,7 +685,7 @@ def plot_summary_curves(
         color=COLOR_BEFORE,
         label="Baseline",
     )
-    plt.plot(
+    ax.plot(
         x_eplb,
         eplb_var_log10,
         marker="o",
@@ -663,7 +693,7 @@ def plot_summary_curves(
         color=COLOR_EPLB,
         label="EPLB",
     )
-    plt.plot(
+    ax.plot(
         x_ours,
         ours_var_log10,
         marker="^",
@@ -671,15 +701,29 @@ def plot_summary_curves(
         color=COLOR_OURS,
         label="Ours",
     )
-    plt.ylim(y_axis_min, y_axis_max)
-    plt.yticks(np.arange(y_tick_start, y_tick_end + 1, 1), fontsize=tick_fontsize)
-    plt.xlabel("专家并行机器数量", fontsize=axis_label_fontsize)
-    plt.ylabel("全局 Token 方差（log10）", fontsize=axis_label_fontsize)
-    plt.title("不同专家并行机器数量大小下的 Token 方差对比（log10）", fontsize=title_fontsize)
-    plt.xticks(x, ep_labels, fontsize=tick_fontsize)
-    plt.legend(fontsize=legend_fontsize)
-    plt.tight_layout()
-    plt.savefig(output_dir / "variance_summary_compare.png", dpi=220)
+    ax.set_ylim(y_axis_min, y_axis_max)
+    ax.set_yticks(np.arange(y_tick_start, y_tick_end + 1, 1))
+    ax.tick_params(axis="both", labelsize=tick_fontsize)
+    ax.set_xlabel("专家并行机器数量", fontsize=axis_label_fontsize)
+    ax.set_ylabel("全局 Token 方差（log10）", fontsize=axis_label_fontsize)
+    ax.set_title(
+        "不同专家并行机器数量大小下的 Token 方差对比（log10）",
+        fontsize=title_fontsize,
+        pad=24,
+    )
+    ax.set_xticks(x, ep_labels)
+    handles, labels = ax.get_legend_handles_labels()
+    fig.legend(
+        handles,
+        labels,
+        loc="upper center",
+        bbox_to_anchor=(0.5, 1.03),
+        ncol=3,
+        fontsize=legend_fontsize,
+        frameon=False,
+    )
+    fig.tight_layout(rect=[0, 0, 1, 0.86])
+    plt.savefig(output_dir / "variance_summary_compare.png", dpi=220, bbox_inches="tight")
     plt.close()
 
 

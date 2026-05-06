@@ -12,8 +12,8 @@
                     "throughput": 87652.519
                 },
                 "ours": {
-                    "mfu": 0.3284,
-                    "throughput": 102111.381
+                    "mfu": 0.3501,
+                    "throughput": 108849.356
                 }
             },
             "long_context": {
@@ -23,8 +23,8 @@
                     "throughput": 43854.038
                 },
                 "ours": {
-                    "mfu": 0.5484,
-                    "throughput": 57245.852
+                    "mfu": 0.4443,
+                    "throughput": 46375.787
                 }
             }
         },
@@ -40,8 +40,8 @@
                     "throughput": 39811.239
                 },
                 "ours": {
-                    "mfu": 0.4263,
-                    "throughput": 47605.979
+                    "mfu": 0.4037,
+                    "throughput": 45086.578
                 }
             },
             "long_context": {
@@ -51,8 +51,8 @@
                     "throughput": 14120.384
                 },
                 "ours": {
-                    "mfu": 0.5484,
-                    "throughput": 15280.741
+                    "mfu": 0.5161,
+                    "throughput": 15771.95
                 }
             }
         },
@@ -68,8 +68,8 @@
                     "throughput": 18116.748
                 },
                 "ours": {
-                    "mfu": 0.4585,
-                    "throughput": 26269.858
+                    "mfu": 0.4019,
+                    "throughput": 23025.324
                 }
             },
             "long_context": {
@@ -79,8 +79,8 @@
                     "throughput": 14980.643
                 },
                 "ours": {
-                    "mfu": 0.6035,
-                    "throughput": 16360.194
+                    "mfu": 0.628,
+                    "throughput": 18770.893
                 }
             }
         },
@@ -92,8 +92,8 @@
                     "throughput": 9820.284
                 },
                 "ours": {
-                    "mfu": 0.3485,
-                    "throughput": 14820.587
+                    "mfu": 0.2813,
+                    "throughput": 12939.735
                 }
             },
             "long_context": {
@@ -102,8 +102,8 @@
                     "throughput": 10720.365
                 },
                 "ours": {
-                    "mfu": 0.3854,
-                    "throughput": 15220.741
+                    "mfu": 0.3028,
+                    "throughput": 11535.988
                 }
             }
         },
@@ -115,8 +115,8 @@
                     "throughput": 7420.319
                 },
                 "ours": {
-                    "mfu": 0.2648,
-                    "throughput": 11880.384
+                    "mfu": 0.1981,
+                    "throughput": 8730.573
                 }
             },
             "long_context": {
@@ -125,8 +125,8 @@
                     "throughput": 9480.274
                 },
                 "ours": {
-                    "mfu": 0.2794,
-                    "throughput": 12640.244
+                    "mfu": 0.2081,
+                    "throughput": 10039.033
                 }
             }
         },
@@ -138,8 +138,8 @@
                     "throughput": 7123.453
                 },
                 "ours": {
-                    "mfu": 0.2484,
-                    "throughput": 7964.855
+                    "mfu": 0.2394,
+                    "throughput": 7946.863
                 }
             },
             "long_context": {
@@ -148,8 +148,8 @@
                     "throughput": 6477.241
                 },
                 "ours": {
-                    "mfu": 0.2265,
-                    "throughput": 7344.449
+                    "mfu": 0.2305,
+                    "throughput": 7783.095
                 }
             }
         }
@@ -163,8 +163,8 @@
                     "throughput": 4310.274
                 },
                 "ours": {
-                    "mfu": 0.2087,
-                    "throughput": 4980.365
+                    "mfu": 0.1513,
+                    "throughput": 4560.101
                 }
             },
             "long_context": {
@@ -173,8 +173,8 @@
                     "throughput": 9980.247
                 },
                 "ours": {
-                    "mfu": 0.2387,
-                    "throughput": 10420.384
+                    "mfu": 0.2205,
+                    "throughput": 11074.594
                 }
             }
         },
@@ -186,18 +186,18 @@
                     "throughput": 3508.274
                 },
                 "ours": {
-                    "mfu": 0.2501,
-                    "throughput": 4521.309
+                    "mfu": 0.1607,
+                    "throughput": 4367.68
                 }
             },
             "long_context": {
                 "megatron": {
-                    "mfu": 0.3588,
+                    "mfu": 0.2036,
                     "throughput": 10360.385
                 },
                 "ours": {
-                    "mfu": 0.3916,
-                    "throughput": 11420.244
+                    "mfu": 0.2259,
+                    "throughput": 11497.055
                 }
             }
         }

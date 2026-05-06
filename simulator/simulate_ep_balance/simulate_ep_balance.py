@@ -192,6 +192,31 @@ def refine_partitions_by_swaps(
     return refined
 
 
+def balance_one_layer(
+    values: list[int],
+    ep_size: int,
+    cumulative_gpu_tokens: list[int] | None = None,
+    *,
+    refine_partitions: bool = True,
+    refine_max_iters: int = 200,
+) -> tuple[list[int], list[int]]:
+    """Build one-layer EP assignment with optional local swap refinement."""
+    partitions = kk_partition_equal_size(values=values, k_partitions=ep_size)
+    if refine_partitions and refine_max_iters > 0:
+        partitions = refine_partitions_by_swaps(
+            partitions=partitions,
+            values=values,
+            max_iters=refine_max_iters,
+        )
+    if cumulative_gpu_tokens is None:
+        cumulative_gpu_tokens = [0 for _ in range(ep_size)]
+    return assign_partitions_to_gpus(
+        partitions=partitions,
+        values=values,
+        cumulative_gpu_tokens=cumulative_gpu_tokens,
+    )
+
+
 def assign_partitions_to_gpus(
     partitions: list[list[int]],
     values: list[int],
@@ -255,12 +280,11 @@ def simulate_for_ep(
         layer_tokens = layer_to_expert_tokens[layer_id]
         values = [int(layer_tokens[eid]) for eid in expert_ids]
 
-        new_partitions = kk_partition_equal_size(values=values, k_partitions=ep_size)
-        new_partitions = refine_partitions_by_swaps(new_partitions, values=values)
-        new_mapping, new_gpu = assign_partitions_to_gpus(
-            partitions=new_partitions,
+        new_mapping, new_gpu = balance_one_layer(
             values=values,
+            ep_size=ep_size,
             cumulative_gpu_tokens=global_new,
+            refine_partitions=True,
         )
 
         old_gpu = gpu_tokens(values=values, mapping=old_mapping, ep_size=ep_size)
@@ -379,22 +403,34 @@ def plot_ep_variance_summary(
     global_old = [r.global_variance_old for r in ep_results]
     global_new = [r.global_variance_new for r in ep_results]
 
-    plt.figure(figsize=(10, 5))
-    plt.plot(
+    fig, ax = plt.subplots(figsize=(8, 3.5))
+    ax.plot(
         eps,
         global_old,
         marker="o",
         linewidth=2,
         label="Baseline",
     )
-    plt.plot(eps, global_new, marker="o", linewidth=2, label="Ours")
-    plt.xlabel("专家并行机器数量")
-    plt.ylabel("方差")
-    plt.title("不同专家并行机器数量下的方差对比")
-    plt.xticks(eps)
-    plt.legend()
-    plt.tight_layout()
-    plt.savefig(output_dir / "variance_comparison_across_ep_sizes.png", dpi=220)
+    ax.plot(eps, global_new, marker="o", linewidth=2, label="Ours")
+    ax.set_xlabel("专家并行机器数量")
+    ax.set_ylabel("方差")
+    ax.set_title("不同专家并行机器数量下的方差对比", pad=24)
+    ax.set_xticks(eps)
+    handles, labels = ax.get_legend_handles_labels()
+    fig.legend(
+        handles,
+        labels,
+        loc="upper center",
+        bbox_to_anchor=(0.5, 1.02),
+        ncol=2,
+        frameon=False,
+    )
+    fig.tight_layout(rect=[0, 0, 1, 0.88])
+    plt.savefig(
+        output_dir / "variance_comparison_across_ep_sizes.png",
+        dpi=220,
+        bbox_inches="tight",
+    )
     plt.close()
 
 
