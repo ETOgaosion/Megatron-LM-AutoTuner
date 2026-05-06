@@ -1,9 +1,19 @@
 import argparse
 import json
 import os
+import sys
+from pathlib import Path
 
 import matplotlib.pyplot as plt
 import numpy as np
+
+REPO_ROOT = next(
+    parent for parent in Path(__file__).resolve().parents if (parent / "AGENTS.md").exists()
+)
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
+
+from plot_style import add_article_figure_args, build_article_figure_spec, setup_matplotlib
 
 MODELS = [
     "Qwen/Qwen2.5-0.5B",
@@ -18,6 +28,7 @@ MODELS = [
     "Qwen/Qwen3-235B-A22B",
     "deepseek-ai/DeepSeek-V3-Base",
 ]
+FIGURE_ASPECT_RATIO = 14.0 / 16.0
 
 
 def get_args():
@@ -36,6 +47,13 @@ def get_args():
         help="Path to the output configuration file.",
         default="outputs/tools/embed",
     )
+    parser.add_argument(
+        "--dpi",
+        type=int,
+        default=300,
+        help="Figure DPI.",
+    )
+    add_article_figure_args(parser, default_width_ratio=1.0)
     return parser.parse_args()
 
 
@@ -101,8 +119,22 @@ def get_model_embed_info(model_name: str, config_base_dir: str):
     }
 
 
-def plot_and_export_embed_info(config_base_dir, output_dir):
-    FONT_SIZE = 16
+def plot_and_export_embed_info(
+    config_base_dir,
+    output_dir,
+    *,
+    font_size: float,
+    dpi: int,
+    textwidth_ratio: float,
+    latex_textwidth_in: float,
+):
+    spec = build_article_figure_spec(
+        width_ratio=textwidth_ratio,
+        aspect_ratio=FIGURE_ASPECT_RATIO,
+        font_size=font_size,
+        textwidth_in=latex_textwidth_in,
+    )
+    setup_matplotlib(plt, spec.font_size)
 
     total_embedding_weights = []
     total_transformer_layer_weights = []
@@ -115,7 +147,7 @@ def plot_and_export_embed_info(config_base_dir, output_dir):
         total_transformer_layer_weights.append(results["transformer_layer_weights"])
 
     # Create figure and axis
-    fig, axes = plt.subplots(2, 1, figsize=(12, 12))
+    fig, axes = plt.subplots(2, 1, figsize=spec.figsize)
 
     # Extract model names (short version)
     model_names = [model.split("/")[-1] for model in MODELS]
@@ -125,24 +157,27 @@ def plot_and_export_embed_info(config_base_dir, output_dir):
     width = 0.6
 
     # Create stacked bar chart
-    bars1 = axes[0].bar(x, total_embedding_weights, width, label="Embedding Weights")
+    bars1 = axes[0].bar(x, total_embedding_weights, width, label="嵌入层权重")
     bars2 = axes[0].bar(
         x,
         total_transformer_layer_weights,
         width,
         bottom=total_embedding_weights,
-        label="Transformer Layer Weights",
+        label="Transformer 层权重",
     )
 
     # Customize the plot
-    axes[0].set_xlabel("Model", fontsize=FONT_SIZE)
-    axes[0].set_ylabel("Weights (GB)", fontsize=FONT_SIZE)
-    axes[0].set_title(
-        "Embedding Weights vs Transformer Layer Weights by Model", fontsize=FONT_SIZE
+    axes[0].set_xlabel("模型", fontsize=spec.label_size)
+    axes[0].set_ylabel("权重 (GB)", fontsize=spec.label_size)
+    title_0 = axes[0].set_title(
+        "不同模型的嵌入层权重与 Transformer 层权重对比",
+        pad=14,
     )
+    title_0.set_fontsize(spec.title_size)
     axes[0].set_xticks(x)
-    axes[0].set_xticklabels(model_names, rotation=45, ha="right", fontsize=FONT_SIZE)
-    axes[0].legend(fontsize=FONT_SIZE)
+    axes[0].set_xticklabels(model_names, rotation=45, ha="right", fontsize=spec.tick_size)
+    axes[0].legend(fontsize=spec.legend_size)
+    axes[0].tick_params(axis="y", labelsize=spec.tick_size)
     axes[0].grid(axis="y", alpha=0.3)
 
     # Create stacked bar chart
@@ -150,18 +185,21 @@ def plot_and_export_embed_info(config_base_dir, output_dir):
         x / (x + y)
         for x, y in zip(total_embedding_weights, total_transformer_layer_weights)
     ]
-    bars1 = axes[1].bar(x, ratio, width, label="Embedding Weights Ratio")
+    bars1 = axes[1].bar(x, ratio, width, label="嵌入层权重占比")
     axes[1].hlines(1, -1, len(x) + 1, colors="black", linestyles="dashed")
 
     # Customize the plot
-    axes[1].set_xlabel("Model", fontsize=FONT_SIZE)
-    axes[1].set_ylabel("Ratio", fontsize=FONT_SIZE)
-    axes[1].set_title(
-        "Embedding Weights vs Transformer Layer Weights Ratio", fontsize=FONT_SIZE
+    axes[1].set_xlabel("模型", fontsize=spec.label_size)
+    axes[1].set_ylabel("占比", fontsize=spec.label_size)
+    title_1 = axes[1].set_title(
+        "不同模型的嵌入层权重与模型总权重占比",
+        pad=14,
     )
+    title_1.set_fontsize(spec.title_size)
     axes[1].set_xticks(x)
-    axes[1].set_xticklabels(model_names, rotation=45, ha="right", fontsize=FONT_SIZE)
-    axes[1].legend(fontsize=FONT_SIZE)
+    axes[1].set_xticklabels(model_names, rotation=45, ha="right", fontsize=spec.tick_size)
+    axes[1].legend(fontsize=spec.legend_size)
+    axes[1].tick_params(axis="y", labelsize=spec.tick_size)
     axes[1].grid(axis="y", alpha=0.3)
     axes[1].set_xlim(-1, len(x))
 
@@ -170,7 +208,7 @@ def plot_and_export_embed_info(config_base_dir, output_dir):
 
     # Save the figure
     output_path = os.path.join(output_dir, "embed_mem_ratio.png")
-    plt.savefig(output_path, dpi=300, bbox_inches="tight")
+    plt.savefig(output_path, dpi=dpi, bbox_inches="tight")
     print(f"Figure saved to {output_path}")
 
     # Also save the data as JSON
@@ -190,4 +228,11 @@ def plot_and_export_embed_info(config_base_dir, output_dir):
 
 args = get_args()
 args = validate_args(args)
-plot_and_export_embed_info(args.config_base_dir, args.output_dir)
+plot_and_export_embed_info(
+    args.config_base_dir,
+    args.output_dir,
+    font_size=args.font_size,
+    dpi=args.dpi,
+    textwidth_ratio=args.textwidth_ratio,
+    latex_textwidth_in=args.latex_textwidth_in,
+)

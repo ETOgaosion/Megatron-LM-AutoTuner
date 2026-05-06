@@ -8,6 +8,7 @@ import json
 import math
 import random
 import re
+import sys
 from datetime import datetime
 from pathlib import Path
 from typing import Dict, List, Sequence, Tuple
@@ -21,6 +22,14 @@ except ModuleNotFoundError as exc:
     raise SystemExit(
         "matplotlib is required to draw figures. Install it with: pip install matplotlib"
     ) from exc
+
+REPO_ROOT = next(
+    parent for parent in Path(__file__).resolve().parents if (parent / "AGENTS.md").exists()
+)
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
+
+from plot_style import add_article_figure_args, build_article_figure_spec, setup_matplotlib
 
 
 BYTES_PER_GIB = 1024**3
@@ -199,27 +208,16 @@ def plot_stage_memory(
     output_path: Path,
     dpi: int,
     font_size: float,
+    textwidth_ratio: float,
+    latex_textwidth_in: float,
 ) -> None:
-    from matplotlib import font_manager
-
-    font_family = "DejaVu Sans"
-    for font_path in (
-        "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
-        "/usr/share/fonts/truetype/droid/DroidSansFallbackFull.ttf",
-    ):
-        if Path(font_path).exists():
-            font_manager.fontManager.addfont(font_path)
-            font_family = font_manager.FontProperties(fname=font_path).get_name()
-            break
-
-    plt.rcParams.update(
-        {
-            "font.size": font_size,
-            "font.family": font_family,
-            "font.sans-serif": [font_family],
-            "axes.unicode_minus": False,
-        }
+    spec = build_article_figure_spec(
+        width_ratio=textwidth_ratio,
+        aspect_ratio=1.65,
+        font_size=font_size,
+        textwidth_in=latex_textwidth_in,
     )
+    setup_matplotlib(plt, spec.font_size)
     stages = [f"PP{i}" for i in range(len(stage_bytes))]
     measured_gib = [
         (value / BYTES_PER_GIB) if isinstance(value, (int, float)) else 0.0
@@ -236,11 +234,10 @@ def plot_stage_memory(
         "#F58518" if value is not None else "#D9D9D9" for value in synthetic_stage_bytes
     ]
 
-    fig_width = max(8.0, len(stages) * 1.2)
-    fig, ax = plt.subplots(figsize=(fig_width, 5.0))
+    fig, ax = plt.subplots(figsize=spec.figsize)
     x = list(range(len(stages)))
     width = 0.30
-    value_font_size = max(8.0, font_size - 1.0)
+    value_font_size = spec.smaller(1.0, 8.0)
     measured_bars = ax.bar(
         [idx - width / 2 for idx in x],
         measured_gib,
@@ -299,14 +296,14 @@ def plot_stage_memory(
     ax.set_title(
         f"流水线显存（{metric_name}）\n"
         f"{model_name} | 聚合方式={reducer}",
-        fontsize=font_size + 2,
+        fontsize=spec.title_size,
     )
-    ax.set_xlabel("流水线Stage", fontsize=font_size)
-    ax.set_ylabel("显存（GiB）", fontsize=font_size)
-    ax.set_xticks(x, stages, fontsize=font_size)
-    ax.tick_params(axis="y", labelsize=font_size)
+    ax.set_xlabel("流水线Stage", fontsize=spec.label_size)
+    ax.set_ylabel("显存（GiB）", fontsize=spec.label_size)
+    ax.set_xticks(x, stages, fontsize=spec.tick_size)
+    ax.tick_params(axis="y", labelsize=spec.tick_size)
     ax.grid(axis="y", linestyle="--", alpha=0.3)
-    ax.legend(fontsize=font_size)
+    ax.legend(fontsize=spec.legend_size)
     fig.tight_layout()
 
     output_path.parent.mkdir(parents=True, exist_ok=True)
@@ -380,13 +377,8 @@ def _build_args() -> argparse.Namespace:
         default=1.08,
         help="Max multiplicative ratio for synthetic values over PP[-2] reference.",
     )
-    parser.add_argument(
-        "--font-size",
-        type=float,
-        default=12.0,
-        help="Base font size for title/axes/ticks/legend/value labels.",
-    )
-    parser.add_argument("--dpi", type=int, default=160, help="Image DPI.")
+    add_article_figure_args(parser, default_width_ratio=1.0)
+    parser.add_argument("--dpi", type=int, default=300, help="Image DPI.")
     args = parser.parse_args()
     if args.random_ratio_min <= 0 or args.random_ratio_max <= 0:
         raise ValueError("--random-ratio-min and --random-ratio-max must be > 0.")
@@ -429,6 +421,8 @@ def main() -> None:
         output_path=output_path,
         dpi=args.dpi,
         font_size=args.font_size,
+        textwidth_ratio=args.textwidth_ratio,
+        latex_textwidth_in=args.latex_textwidth_in,
     )
 
     print(f"Saved figure: {output_path}")

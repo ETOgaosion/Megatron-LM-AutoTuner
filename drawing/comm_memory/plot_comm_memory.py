@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import sys
 from datetime import datetime
 from pathlib import Path
 
@@ -17,6 +18,16 @@ except ModuleNotFoundError as exc:
     raise SystemExit(
         "matplotlib is required to draw figures. Install it with: pip install matplotlib"
     ) from exc
+
+REPO_ROOT = next(
+    parent for parent in Path(__file__).resolve().parents if (parent / "AGENTS.md").exists()
+)
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
+
+from plot_style import add_article_figure_args, build_article_figure_spec, setup_matplotlib
+
+FIGURE_ASPECT_RATIO = 8.6 / 5.4
 
 
 def default_output_path() -> Path:
@@ -42,8 +53,8 @@ def parse_args() -> argparse.Namespace:
         default=default_output_path(),
         help="Output image path. Default: outputs/drawing/comm_memory/<timestamp>/comm_memory.png",
     )
-    parser.add_argument("--dpi", type=int, default=180, help="Figure DPI.")
-    parser.add_argument("--font-size", type=float, default=12.0, help="Base font size.")
+    parser.add_argument("--dpi", type=int, default=300, help="Figure DPI.")
+    add_article_figure_args(parser, default_width_ratio=0.8)
     return parser.parse_args()
 
 
@@ -85,34 +96,23 @@ def plot(
     output_path: Path,
     dpi: int,
     font_size: float,
+    textwidth_ratio: float,
+    latex_textwidth_in: float,
 ) -> None:
-    from matplotlib import font_manager
-
-    font_family = "DejaVu Sans"
-    for font_path in (
-        "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
-        "/usr/share/fonts/truetype/droid/DroidSansFallbackFull.ttf",
-    ):
-        if Path(font_path).exists():
-            font_manager.fontManager.addfont(font_path)
-            font_family = font_manager.FontProperties(fname=font_path).get_name()
-            break
-
-    plt.rcParams.update(
-        {
-            "font.size": font_size,
-            "font.family": font_family,
-            "font.sans-serif": [font_family],
-            "axes.unicode_minus": False,
-        }
+    spec = build_article_figure_spec(
+        width_ratio=textwidth_ratio,
+        aspect_ratio=FIGURE_ASPECT_RATIO,
+        font_size=font_size,
+        textwidth_in=latex_textwidth_in,
     )
+    setup_matplotlib(plt, spec.font_size)
     x = list(range(len(systems)))
-    fig, ax = plt.subplots(figsize=(8.6, 5.4))
+    fig, ax = plt.subplots(figsize=spec.figsize)
     ax_runtime = ax.twinx()
-    total_label_size = max(11.0, font_size)
-    runtime_label_size = max(10.0, font_size - 1.0)
+    total_label_size = spec.smaller(0.0, 8.5)
+    runtime_label_size = spec.smaller(1.0, 8.0)
 
-    bar_width = 0.26
+    bar_width = 0.28
     total_x = [idx - bar_width / 2 for idx in x]
     runtime_x = [idx + bar_width / 2 for idx in x]
     bars_total = ax.bar(
@@ -153,33 +153,34 @@ def plot(
             color="#2E5E8C",
         )
 
+    ax.set_xlim(-0.42, len(systems) - 0.58)
     ax.set_xticks(x)
-    ax.set_xticklabels(systems, fontsize=font_size)
-    ax.set_ylabel("总显存（GB）", fontsize=font_size + 1.0, color="#A04E09")
-    ax_runtime.set_ylabel("运行时显存（GB）", fontsize=font_size + 1.0, color="#2E5E8C")
-    ax.set_title(
-        "高效通信库显存节省",
-        fontsize=font_size + 2.0,
-    )
+    ax.set_xticklabels(systems, fontsize=spec.tick_size)
+    ax.set_ylabel("总显存（GB）", fontsize=spec.label_size, color="#A04E09")
+    ax_runtime.set_ylabel("运行时显存（GB）", fontsize=spec.label_size, color="#2E5E8C")
     ax.grid(axis="y", linestyle="--", linewidth=0.6, alpha=0.4)
     ax.set_axisbelow(True)
     ax.tick_params(axis="y", colors="#A04E09")
     ax_runtime.tick_params(axis="y", colors="#2E5E8C")
     handles, labels = ax.get_legend_handles_labels()
     runtime_handles, runtime_labels = ax_runtime.get_legend_handles_labels()
-    ax.legend(
+    fig.suptitle("高效通信库显存节省", fontsize=spec.title_size, y=0.96)
+    fig.legend(
         handles + runtime_handles,
         labels + runtime_labels,
-        loc="upper right",
-        fontsize=font_size,
+        loc="upper center",
+        bbox_to_anchor=(0.5, 0.905),
+        ncol=2,
+        fontsize=spec.legend_size,
+        frameon=False,
     )
-
-    shared_min, shared_max = _build_axis_limits(
-        total_values + runtime_values, lower_pad_ratio=0.8, upper_pad_ratio=0.5
+    _, shared_max = _build_axis_limits(
+        total_values + runtime_values, lower_pad_ratio=0.0, upper_pad_ratio=0.22
     )
+    shared_min = 0.0
     ax.set_ylim(shared_min, shared_max)
     ax_runtime.set_ylim(shared_min, shared_max)
-    fig.tight_layout()
+    fig.subplots_adjust(left=0.13, right=0.87, top=0.79, bottom=0.16)
     output_path.parent.mkdir(parents=True, exist_ok=True)
     fig.savefig(output_path, dpi=dpi)
     plt.close(fig)
@@ -195,6 +196,8 @@ def main() -> None:
         output_path=args.output,
         dpi=args.dpi,
         font_size=args.font_size,
+        textwidth_ratio=args.textwidth_ratio,
+        latex_textwidth_in=args.latex_textwidth_in,
     )
     print(f"Saved figure to: {args.output}")
 

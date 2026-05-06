@@ -1,0 +1,32 @@
+{
+  "title": "CPU-GPU通信对机间机内通信影响",
+  "ylabel": "",
+  "categories": [
+    "无CPU-GPU通信",
+    "有CPU-GPU通信"
+  ],
+  "series": [
+    {
+      "name": "IB",
+      "color": "#1f6d8c",
+      "values": [
+        380.0,
+        500.0
+      ]
+    },
+    {
+      "name": "NVLink",
+      "color": "#ed7d31",
+      "values": [
+        35.0,
+        35.0
+      ]
+    }
+  ],
+  "annotation": {
+    "series": "IB",
+    "start_index": 0,
+    "end_index": 1,
+    "text": "1.32x"
+  }
+}

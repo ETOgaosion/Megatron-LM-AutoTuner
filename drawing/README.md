@@ -28,7 +28,7 @@ python drawing/nodes_memory.py \
 - `--reduce`: `max` (default), `mean`, `min`
 - `--test-case-idx`: test case index (default `0`)
 - `--iteration`: use a specific iteration (default uses `summary.memory_by_rank`)
-- `--dpi`: image dpi (default `160`)
+- `--dpi`: image dpi (default `300`)
 - `--output-dir`: base output directory when `-o` is not set (default `outputs/drawing/nodes_memory`)
 - `--random-seed`: seed for synthetic series (default `42`)
 - `--random-ratio-min`: min multiplier over `PP[-2]` reference (default `1.01`)
@@ -69,7 +69,7 @@ python drawing/comm_memory/plot_comm_memory.py
 
 - `-i`, `--input`: input JSON path (default `drawing/comm_memory/data.json`)
 - `-o`, `--output`: output image path
-- `--dpi`: image dpi (default `180`)
+- `--dpi`: image dpi (default `300`)
 - `--font-size`: base font size (default `12`)
 
 ### Example With Custom Paths
@@ -78,7 +78,7 @@ python drawing/comm_memory/plot_comm_memory.py
 python drawing/comm_memory/plot_comm_memory.py \
   -i drawing/comm_memory/data.json \
   -o outputs/drawing/comm_memory/custom/comm_memory.png \
-  --dpi 200 \
+  --dpi 300 \
   --font-size 13
 ```
 
@@ -107,7 +107,7 @@ python drawing/tp_overlap_effect/plot_tp_overlap_effect.py
 - `-o`, `--output`: output image path
 - `--title`: figure title (default `TP Overlap Overhead`)
 - `--font-size`: base font size (default `14`, slightly large)
-- `--dpi`: image dpi (default `180`)
+- `--dpi`: image dpi (default `300`)
 
 ### Example With Custom Output
 
@@ -143,7 +143,7 @@ python drawing/cp_overlap_effect/plot_cp_overlap_effect.py
 - `-o`, `--output`: output image path
 - `--title`: figure title (default `CP Overlap Overhead`)
 - `--font-size`: base font size (default `14`, slightly large)
-- `--dpi`: image dpi (default `180`)
+- `--dpi`: image dpi (default `300`)
 
 ### Example With Custom Output
 
@@ -179,7 +179,7 @@ python drawing/breakdown/plot_breakdown.py
 - `-o`, `--output`: output image path
 - `--title`: figure title (default `Latency Breakdown: Baseline vs Ours`)
 - `--font-size`: base font size (default `14`)
-- `--dpi`: image dpi (default `180`)
+- `--dpi`: image dpi (default `300`)
 
 ### Example With Custom Output
 
@@ -216,7 +216,7 @@ python drawing/algo_timing/plot_algo_timing.py
 - `-o`, `--output`: output image path
 - `--title`: figure title (default `Search and Profile Time`)
 - `--font-size`: base font size (default `14`)
-- `--dpi`: image dpi (default `180`)
+- `--dpi`: image dpi (default `300`)
 
 ### Example With Custom Output
 
@@ -225,4 +225,41 @@ python drawing/algo_timing/plot_algo_timing.py \
   -i drawing/algo_timing/data.json \
   -o outputs/drawing/algo_timing/custom/algo_timing.png \
   --font-size 15
+```
+
+## `schedule_timing/plot_schedule_timing.py`
+
+Draw grouped bars from `drawing/schedule_timing/data.json`:
+- compare `baseline` vs `our`
+- plot the selected 8-point window `units[4:12]`
+- append `avg` as the final comparison bar
+- annotate per-category reduction ratio (for example `-20.4%`)
+
+### Run
+
+```bash
+python drawing/schedule_timing/plot_schedule_timing.py
+```
+
+### Output
+
+- Default output image path:
+  - `outputs/drawing/schedule_timing/<timestamp>/schedule_timing.png`
+- You can override it with `-o /path/to/output.png`
+
+### Common Options
+
+- `-i`, `--input`: input JSON path (default `drawing/schedule_timing/data.json`)
+- `-o`, `--output`: output image path
+- `--title`: figure title (default `Schedule Timing Comparison`)
+- `--font-size`: base font size (default `15`)
+- `--dpi`: image dpi (default `300`)
+
+### Example With Custom Output
+
+```bash
+python drawing/schedule_timing/plot_schedule_timing.py \
+  -i drawing/schedule_timing/data.json \
+  -o outputs/drawing/schedule_timing/custom/schedule_timing.png \
+  --font-size 16
 ```

@@ -1,0 +1,17 @@
+{
+  "title": "GPU与CPU Embedding的运行时间比较",
+  "ylabel": "运行时间(ms)",
+  "categories": ["测试1", "测试2", "测试3"],
+  "series": [
+    {
+      "label": "GPU Embedding",
+      "color": "#4472C4",
+      "values": [1.2, 3.5, 9.5]
+    },
+    {
+      "label": "CPU Embedding",
+      "color": "#ED7D31",
+      "values": [1.3, 3.1, 9.5]
+    }
+  ]
+}

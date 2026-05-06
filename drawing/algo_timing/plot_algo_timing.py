@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import sys
 from datetime import datetime
 from pathlib import Path
 
@@ -18,6 +19,14 @@ except ModuleNotFoundError as exc:
         "matplotlib is required to draw figures. Install it with: pip install matplotlib"
     ) from exc
 
+REPO_ROOT = next(
+    parent for parent in Path(__file__).resolve().parents if (parent / "AGENTS.md").exists()
+)
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
+
+from plot_style import add_article_figure_args, build_article_figure_spec, setup_matplotlib
+
 
 SYSTEM_ORDER = ("aceso", "our")
 SYSTEM_LABELS = {"aceso": "Aceso", "our": "Ours"}
@@ -26,6 +35,7 @@ SEGMENT_LABELS = {"search": "Search", "profile": "Profile"}
 SEGMENT_COLORS = {"search": "#E9C46A", "profile": "#2A9D8F"}
 SYSTEM_ALPHA = {"aceso": 0.62, "our": 0.95}
 SYSTEM_HATCH = {"aceso": "//", "our": None}
+FIGURE_ASPECT_RATIO = 10.4 / 6.6
 
 
 def default_output_path() -> Path:
@@ -63,13 +73,8 @@ def parse_args() -> argparse.Namespace:
         default="搜索与性能分析耗时",
         help="Figure title.",
     )
-    parser.add_argument(
-        "--font-size",
-        type=float,
-        default=18.0,
-        help="Base font size.",
-    )
-    parser.add_argument("--dpi", type=int, default=180, help="Figure DPI.")
+    add_article_figure_args(parser, default_width_ratio=0.8)
+    parser.add_argument("--dpi", type=int, default=300, help="Figure DPI.")
     return parser.parse_args()
 
 
@@ -118,34 +123,23 @@ def plot(
     output_path: Path,
     title: str,
     font_size: float,
+    textwidth_ratio: float,
+    latex_textwidth_in: float,
     dpi: int,
 ) -> None:
-    from matplotlib import font_manager
-
-    font_family = "DejaVu Sans"
-    for font_path in (
-        "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
-        "/usr/share/fonts/truetype/droid/DroidSansFallbackFull.ttf",
-    ):
-        if Path(font_path).exists():
-            font_manager.fontManager.addfont(font_path)
-            font_family = font_manager.FontProperties(fname=font_path).get_name()
-            break
-
-    plt.rcParams.update(
-        {
-            "font.size": font_size,
-            "font.family": font_family,
-            "font.sans-serif": [font_family],
-            "axes.unicode_minus": False,
-        }
+    spec = build_article_figure_spec(
+        width_ratio=textwidth_ratio,
+        aspect_ratio=FIGURE_ASPECT_RATIO,
+        font_size=font_size,
+        textwidth_in=latex_textwidth_in,
     )
+    setup_matplotlib(plt, spec.font_size)
 
     x = list(range(len(models)))
     width = 0.28
     offsets = {"aceso": -width / 1.6, "our": width / 1.6}
 
-    fig, ax = plt.subplots(figsize=(10.4, 6.6))
+    fig, ax = plt.subplots(figsize=spec.figsize)
 
     totals = {
         system: [
@@ -155,7 +149,8 @@ def plot(
         for system in SYSTEM_ORDER
     }
     max_total = max(value for values in totals.values() for value in values)
-    ax.set_ylim(0.0, max_total * 1.22)
+    speedup_label_y = max_total * 1.16
+    ax.set_ylim(0.0, max_total * 1.40)
 
     legend_handles = []
     legend_labels = []
@@ -191,7 +186,7 @@ def plot(
                     f"{height:.1f}s",
                     ha="center",
                     va="center",
-                    fontsize=max(font_size - 2.5, 9.0),
+                    fontsize=spec.smaller(2.0, 7.5),
                     color="#1F1F1F",
                 )
 
@@ -204,7 +199,7 @@ def plot(
                 f"{total:.1f}s",
                 ha="center",
                 va="bottom",
-                fontsize=max(font_size - 0.5, 10.0),
+                fontsize=spec.smaller(0.0, 8.5),
                 fontweight="bold",
                 color="#1F1F1F",
             )
@@ -215,19 +210,24 @@ def plot(
         speedup = aceso_total / our_total if our_total > 0 else 0.0
         ax.text(
             idx,
-            max(aceso_total, our_total) + max_total * 0.09,
+            speedup_label_y,
             f"{speedup:.1f}x faster",
             ha="center",
             va="bottom",
-            fontsize=max(font_size - 0.8, 10.0),
+            fontsize=spec.smaller(0.0, 8.5),
             fontweight="bold",
             color="#264653",
+            bbox={
+                "boxstyle": "round,pad=0.14",
+                "facecolor": "white",
+                "edgecolor": "none",
+                "alpha": 0.88,
+            },
         )
 
     ax.set_xticks(x)
-    ax.set_xticklabels(models, fontsize=font_size)
-    ax.set_ylabel("Time (s)", fontsize=font_size + 1.0)
-    ax.set_title(title, fontsize=font_size + 2.0, pad=10.0)
+    ax.set_xticklabels(models, fontsize=spec.tick_size)
+    ax.set_ylabel("Time (s)", fontsize=spec.label_size)
     ax.grid(axis="y", linestyle="--", linewidth=0.7, alpha=0.45)
     ax.set_axisbelow(True)
 
@@ -246,24 +246,14 @@ def plot(
     ]
     system_labels = [SYSTEM_LABELS[system] for system in SYSTEM_ORDER]
 
-    inline_label_size = max(font_size - 1.0, 10.0)
-    inline_legend_size = max(font_size - 1.6, 9.5)
+    inline_legend_size = spec.smaller(0.6, 8.0)
 
-    fig.text(
-        0.19,
-        0.965,
-        "Segment",
-        ha="right",
-        va="center",
-        fontsize=inline_label_size,
-        fontweight="bold",
-        color="#1F1F1F",
-    )
+    fig.suptitle(title, fontsize=spec.title_size, y=0.98)
     legend_segment = fig.legend(
         legend_handles,
         legend_labels,
-        loc="center left",
-        bbox_to_anchor=(0.20, 0.965),
+        loc="upper center",
+        bbox_to_anchor=(0.5, 0.93),
         ncol=len(legend_labels),
         fontsize=inline_legend_size,
         frameon=False,
@@ -271,29 +261,18 @@ def plot(
         handletextpad=0.6,
     )
     fig.add_artist(legend_segment)
-    fig.text(
-        0.62,
-        0.965,
-        "System",
-        ha="right",
-        va="center",
-        fontsize=inline_label_size,
-        fontweight="bold",
-        color="#1F1F1F",
-    )
     fig.legend(
         system_handles,
         system_labels,
-        loc="center left",
-        bbox_to_anchor=(0.63, 0.965),
+        loc="upper center",
+        bbox_to_anchor=(0.5, 0.875),
         ncol=len(system_labels),
         fontsize=inline_legend_size,
         frameon=False,
         columnspacing=1.8,
         handletextpad=0.6,
     )
-
-    fig.tight_layout(rect=(0.0, 0.0, 1.0, 0.94))
+    fig.subplots_adjust(left=0.12, right=0.98, top=0.76, bottom=0.15)
     output_path.parent.mkdir(parents=True, exist_ok=True)
     fig.savefig(output_path, dpi=dpi)
     plt.close(fig)
@@ -308,6 +287,8 @@ def main() -> None:
         output_path=args.output,
         title=args.title,
         font_size=args.font_size,
+        textwidth_ratio=args.textwidth_ratio,
+        latex_textwidth_in=args.latex_textwidth_in,
         dpi=args.dpi,
     )
     print(f"Saved figure to: {args.output}")

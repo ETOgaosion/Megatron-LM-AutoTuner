@@ -1,0 +1,90 @@
+{
+  "original_data": {
+    "moe": {
+      "activation_memory": "2486.837 7.276 2486.07 2486.276 2487.019 2486.423 138.358",
+      "step_time": "22.043 31.125 23.771 25.542 24.31 21.932 28.16"
+    },
+    "dense": {
+      "activation_memory": "671.234 8.903 671.701 670.512 671.137 160.385 672.834",
+      "step_time": "3.833 6.494 4.982 2.71 4.121 4.752 3.675"
+    }
+  },
+  "charts": [
+    {
+      "filename": "recompute_memory_dense.png",
+      "title": "重计算选项开启后的激活内存(Dense)",
+      "ylabel": "Activation Memory (MB)",
+      "source_model": "dense",
+      "source_metric": "activation_memory",
+      "color": "#4472C4",
+      "rotation": 18,
+      "baseline_zero": true,
+      "labels": [
+        "None",
+        "full",
+        "core_attn",
+        "moe_act",
+        "layernorm",
+        "mlp",
+        "moe"
+      ]
+    },
+    {
+      "filename": "recompute_memory_moe.png",
+      "title": "重计算选项开启后的激活内存(MoE)",
+      "ylabel": "Activation Memory (MB)",
+      "source_model": "moe",
+      "source_metric": "activation_memory",
+      "color": "#4472C4",
+      "rotation": 18,
+      "baseline_zero": true,
+      "labels": [
+        "None",
+        "full",
+        "core_attn",
+        "moe_act",
+        "layernorm",
+        "mlp",
+        "moe"
+      ]
+    },
+    {
+      "filename": "recompute_time_dense.png",
+      "title": "重计算选项开启后的迭代时间(Dense)",
+      "ylabel": "Step Time (ms)",
+      "source_model": "dense",
+      "source_metric": "step_time",
+      "color": "#FFC000",
+      "rotation": 18,
+      "baseline_zero": true,
+      "labels": [
+        "None",
+        "full",
+        "core_attn",
+        "moe_act",
+        "layernorm",
+        "mlp",
+        "moe"
+      ]
+    },
+    {
+      "filename": "recompute_time_moe.png",
+      "title": "重计算选项开启后的迭代时间(MoE)",
+      "ylabel": "Step Time (ms)",
+      "source_model": "moe",
+      "source_metric": "step_time",
+      "color": "#FFC000",
+      "rotation": 18,
+      "baseline_zero": true,
+      "labels": [
+        "None",
+        "full",
+        "core_attn",
+        "moe_act",
+        "layernorm",
+        "mlp",
+        "moe"
+      ]
+    }
+  ]
+}

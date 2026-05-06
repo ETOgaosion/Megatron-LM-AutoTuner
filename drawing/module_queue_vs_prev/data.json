@@ -1,0 +1,20 @@
+{
+  "title": "尾阶段ModuleQueue设计对比原算子执行时间",
+  "xlabel": "尾阶段TransformerLayer层数",
+  "ylabel": "运行时间 (ms)",
+  "categories": ["4", "6", "8"],
+  "y_max": 260,
+  "y_ticks": [0, 50, 100, 150, 200, 250],
+  "series": [
+    {
+      "label": "原算子运行",
+      "color": "#4472C4",
+      "values": [82.0, 124.0, 193.0]
+    },
+    {
+      "label": "ModuleQueue运行",
+      "color": "#ED7D31",
+      "values": [90.0, 132.0, 195.0]
+    }
+  ]
+}
